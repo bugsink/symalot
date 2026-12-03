@@ -72,9 +72,9 @@ checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 
 [[package]]
 name = "breakpad-symbols"
-version = "0.27.0"
+version = "0.28.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2dae6ece2d0e62389d1b24953ee54da7e385cf56653324304afd6c89c4bc73b5"
+checksum = "f2b46423990118f5461d85d727bdbed98807888df7056e8a6128121851b23bde"
 dependencies = [
  "async-trait",
  "cachemap2",
@@ -475,9 +475,9 @@ dependencies = [
 
 [[package]]
 name = "minidump"
-version = "0.27.0"
+version = "0.28.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a03516f742a87e757019a3019707b38900663397d63cdb0442721c5dbd29ed6b"
+checksum = "afcaf5b764b26dc7e21c8e5f53db1679c25f6eea6f60eff7a9256b32820bc570"
 dependencies = [
  "debugid",
  "encoding_rs",
@@ -496,9 +496,9 @@ dependencies = [
 
 [[package]]
 name = "minidump-common"
-version = "0.27.0"
+version = "0.28.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c8e6411f30cf59f8a4815820a9b5d0c38962a719f5c43f80f5afbb71e791af16"
+checksum = "c1f97d2f6259763eb4b778fb063275c42fd0e24c61ab8d72b1450ae221bb41a1"
 dependencies = [
  "bitflags 2.13.2",
  "debugid",
@@ -511,9 +511,9 @@ dependencies = [
 
 [[package]]
 name = "minidump-processor"
-version = "0.27.0"
+version = "0.28.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "18ca2c7f6f820b83a1e4916178aa678eded0b9aad0eab1e1a71f573283a13ff0"
+checksum = "942dca957850d20947f75ba9a0511c2cd371b03bbe29c483f34d9319c303d3c0"
 dependencies = [
  "async-trait",
  "breakpad-symbols",
@@ -531,9 +531,9 @@ dependencies = [
 
 [[package]]
 name = "minidump-unwind"
-version = "0.27.0"
+version = "0.28.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4a98fe0ffc82b1f29b0f9510fceb345b90f87820cb7923b06a74280abee4a45f"
+checksum = "3636163eb5a4739c5b8412f2683862aacc3fa6a1a18a23d717aeef4504dce650"
 dependencies = [
  "async-trait",
  "breakpad-symbols",
@@ -602,13 +602,13 @@ checksum = "521739c6d2bac4aa25192232afe6841231376b2b26d4d9fae5ecf8ca5772e441"
 
 [[package]]
 name = "num-derive"
-version = "0.5.1"
+version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e4e98dc3b890f6c23a0f9d3d491a2823d0dea0fa656302a13dd225fa924112a8"
+checksum = "ed3955f1a9c7c0c15e092f9c887db08b1fc683305fdf6eb6684f22555355e202"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.9",
+ "syn 2.0.119",
 ]
 
 [[package]]
