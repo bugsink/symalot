@@ -96,10 +96,27 @@ def test_source_bundles_are_rejected_before_manifest_parsing(parse):
         parse(b"SYSB\x02\x00\x00\x00")
 
 
-@pytest.mark.parametrize("parse", [symalot.process_minidump, symalot.minidump_modules, symalot.debug_file_kind, symalot.generate_cfi])
-def test_invalid_input_is_a_python_error(parse):
-    with pytest.raises(ValueError):
+@pytest.mark.parametrize(
+    ("parse", "error_type"),
+    [
+        (symalot.process_minidump, symalot.MinidumpReadError),
+        (symalot.minidump_modules, symalot.MinidumpReadError),
+        (symalot.debug_file_kind, symalot.ObjectError),
+        (symalot.generate_cfi, symalot.ObjectError),
+    ],
+)
+def test_invalid_input_has_a_typed_error(parse, error_type):
+    with pytest.raises(error_type) as error:
         parse(b"not a binary file")
+    assert isinstance(error.value, ValueError)
+
+
+def test_invalid_cfi_is_distinct_from_an_invalid_minidump():
+    data = (FIXTURES / "linux_null_read_av.dmp").read_bytes()
+    with pytest.raises(symalot.ParseDebugIdError):
+        symalot.process_minidump(data, {"not a debug id": b"unused"})
+    with pytest.raises(symalot.SymbolError):
+        symalot.process_minidump(data, {DEBUG_ID: b"not a symbol file"})
 
 
 
@@ -144,3 +161,6 @@ def test_dump_without_streams_has_no_loaded_modules():
     # The minidump header stores the stream count at byte 8.
     data = data[:8] + bytes(4) + data[12:]
     assert symalot.minidump_modules(data) == ()
+    with pytest.raises(symalot.InvalidMinidumpError) as error:
+        symalot.process_minidump(data)
+    assert isinstance(error.value, symalot.MissingThreadListError)

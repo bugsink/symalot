@@ -20,6 +20,20 @@ and debug files. The initial interface serves Bugsink's minidump handling.
   `cfi` maps debug IDs to ASCII unwind bytes. Processing uses only these inputs,
   with no filesystem or network symbol lookup.
 
+Symalot's exception types inherit from `SymalotError`, a subclass of
+`ValueError`. `ObjectError`, `ParseDebugIdError`, `CfiError` and
+`SymCacheError` share the `SymbolicError` base. For specific CFI or SymCache
+failures, catch a subclass such as `CfiErrorUnsupportedArch` or
+`SymCacheErrorBadDebugFile`. Breakpad symbol parsing, I/O, runtime
+initialization and timestamp conversion raise `SymbolError`, `IoError`,
+`RuntimeInitializationError` and `SystemTimeError` respectively.
+
+Catch `InvalidMinidumpError` for unreadable dumps and dumps whose required
+streams cannot be loaded. Its subclasses are `MinidumpReadError`,
+`MissingSystemInfoError` and `MissingThreadListError`. Both
+`InvalidMinidumpError` and the processor's unclassified `MinidumpProcessorError`
+inherit from `MinidumpError`.
+
 ## License and upstream material
 
 Copyright 2026 Bugsink, under the MIT license in [LICENSE](LICENSE).

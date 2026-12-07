@@ -9,7 +9,6 @@ use minidump::{Minidump, MinidumpModuleList, Module as MinidumpModule};
 use minidump_unwind::{
     FileError, FileKind, FillSymbolError, FrameSymbolizer, FrameWalker, SymbolFile, SymbolProvider,
 };
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::pybacked::PyBackedBytes;
 use pyo3::types::{PyBytes, PyTuple};
@@ -19,23 +18,28 @@ use symbolic_debuginfo::{Archive, Object};
 use symbolic_demangle::{Demangle, DemangleOptions};
 use symbolic_symcache::{SymCache, SymCacheConverter};
 
-fn invalid(error: impl std::fmt::Display) -> PyErr {
-    PyValueError::new_err(error.to_string())
-}
+mod errors;
+
+use errors::{
+    cfi_error, minidump_process_error, minidump_read_error, symcache_error, IoError, ObjectError,
+    ParseDebugIdError, RuntimeInitializationError, SymbolError, SystemTimeError,
+};
 
 // Keep the archive and borrowed object inside the call, including when the file has multiple objects.
 fn with_object<T>(data: &[u8], operation: impl FnOnce(&Object<'_>) -> PyResult<T>) -> PyResult<T> {
     if data.starts_with(b"SYSB") {
-        return Err(invalid("Expected debug information, got a source bundle"));
+        return Err(ObjectError::new_err(
+            "Expected debug information, got a source bundle",
+        ));
     }
-    let archive = Archive::parse(data).map_err(invalid)?;
+    let archive = Archive::parse(data).map_err(|error| ObjectError::new_err(error.to_string()))?;
     if archive.object_count() != 1 {
-        return Err(invalid("Expected exactly one debug object"));
+        return Err(ObjectError::new_err("Expected exactly one debug object"));
     }
     let object = archive
         .object_by_index(0)
-        .map_err(invalid)?
-        .ok_or_else(|| invalid("Missing debug object"))?;
+        .map_err(|error| ObjectError::new_err(error.to_string()))?
+        .ok_or_else(|| ObjectError::new_err("Missing debug object"))?;
     operation(&object)
 }
 
@@ -48,7 +52,7 @@ fn debug_file_kind(py: Python<'_>, data: &[u8]) -> PyResult<String> {
 fn generate_cfi<'py>(py: Python<'py>, data: &[u8]) -> PyResult<Bound<'py, PyBytes>> {
     let cache = py.detach(|| {
         with_object(data, |object| {
-            CfiCache::from_object(object).map_err(invalid)
+            CfiCache::from_object(object).map_err(cfi_error)
         })
     })?;
     Ok(PyBytes::new(py, cache.as_slice()))
@@ -71,10 +75,12 @@ fn lookup_addresses(
     py.detach(|| {
         with_object(data, |object| {
             let mut converter = SymCacheConverter::new();
-            converter.process_object(object).map_err(invalid)?;
+            converter.process_object(object).map_err(symcache_error)?;
             let mut bytes = Vec::new();
-            converter.serialize(&mut bytes).map_err(invalid)?;
-            let cache = SymCache::parse(&bytes).map_err(invalid)?;
+            converter
+                .serialize(&mut bytes)
+                .map_err(|error| IoError::new_err(error.to_string()))?;
+            let cache = SymCache::parse(&bytes).map_err(symcache_error)?;
             Ok(addresses
                 .into_iter()
                 .map(|address| {
@@ -98,7 +104,13 @@ fn lookup_addresses(
 
 #[pyfunction]
 fn normalize_debug_id(value: &str) -> PyResult<String> {
-    Ok(value.parse::<DebugId>().map_err(invalid)?.to_string())
+    Ok(parse_debug_id(value)?.to_string())
+}
+
+fn parse_debug_id(value: &str) -> PyResult<DebugId> {
+    value
+        .parse::<DebugId>()
+        .map_err(|error| ParseDebugIdError::new_err(error.to_string()))
 }
 
 #[pyclass(get_all, frozen, module = "symalot")]
@@ -157,11 +169,11 @@ fn module_result(module: &impl MinidumpModule) -> Module {
 #[pyfunction]
 fn minidump_modules<'py>(py: Python<'py>, data: &[u8]) -> PyResult<Bound<'py, PyTuple>> {
     let modules = py.detach(|| {
-        let dump = Minidump::read(data).map_err(invalid)?;
+        let dump = Minidump::read(data).map_err(minidump_read_error)?;
         match dump.get_stream::<MinidumpModuleList>() {
             Ok(modules) => Ok(modules.iter().map(module_result).collect::<Vec<_>>()),
             Err(minidump::Error::StreamNotFound) => Ok(Vec::new()),
-            Err(error) => Err(invalid(error)),
+            Err(error) => Err(minidump_read_error(error)),
         }
     })?;
     PyTuple::new(py, modules)
@@ -210,25 +222,26 @@ fn process_minidump(
     let state = py.detach(|| {
         let mut symbols = HashMap::new();
         for (id, bytes) in cfi.unwrap_or_default() {
-            let id = id.parse::<DebugId>().map_err(invalid)?;
+            let id = parse_debug_id(&id)?;
             if bytes.is_empty() {
                 continue;
             }
             symbols.insert(
                 id,
-                SymbolFile::parse(bytes.as_ref(), |_| {}).map_err(invalid)?,
+                SymbolFile::parse(bytes.as_ref(), |_| {})
+                    .map_err(|error| SymbolError::new_err(error.to_string()))?,
             );
         }
-        let dump = Minidump::read(data).map_err(invalid)?;
+        let dump = Minidump::read(data).map_err(minidump_read_error)?;
         let runtime = tokio::runtime::Builder::new_current_thread()
             .build()
-            .map_err(invalid)?;
+            .map_err(|error| RuntimeInitializationError::new_err(error.to_string()))?;
         runtime
             .block_on(minidump_processor::process_minidump(
                 &dump,
                 &CfiSymbols(symbols),
             ))
-            .map_err(invalid)
+            .map_err(minidump_process_error)
     })?;
     let crashed = state.crashed();
     let threads = state
@@ -253,7 +266,7 @@ fn process_minidump(
         timestamp: state
             .time
             .duration_since(UNIX_EPOCH)
-            .map_err(invalid)?
+            .map_err(|error| SystemTimeError::new_err(error.to_string()))?
             .as_secs(),
         crashed,
         crash_reason: state
@@ -277,6 +290,7 @@ fn process_minidump(
 
 #[pymodule]
 fn symalot(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    errors::register(module)?;
     module.add_function(wrap_pyfunction!(debug_file_kind, module)?)?;
     module.add_function(wrap_pyfunction!(generate_cfi, module)?)?;
     module.add_function(wrap_pyfunction!(lookup_addresses, module)?)?;
